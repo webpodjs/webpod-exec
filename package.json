@@ -1,0 +1,28 @@
+{
+  "name": "webpod-exec",
+  "version": "0.0.0",
+  "private": true,
+  "description": "webpodexec.top: the shared execution origin of webpod apps (Cloudflare Worker static assets + R2)",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/webpodjs/webpod-exec.git"
+  },
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "sh build.sh",
+    "deploy": "sh deploy.sh",
+    "dev": "wrangler dev",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.169.1"
+  },
+  "cloudflare": {
+    "bindings": {
+      "BUCKET": {
+        "description": "The pod images with their boot snapshots, keyed by URL path (`webpod/v<version>/images/<name>/`): `npm run deploy` uploads every listed version's from its releases."
+      }
+    }
+  }
+}

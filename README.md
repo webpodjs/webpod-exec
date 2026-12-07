@@ -1,0 +1,115 @@
+# webpod-exec
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/webpodjs/webpod-exec)
+
+The site of `webpodexec.top`, for [webpod](https://github.com/webpodjs/webpod) (a Cloudflare Worker with static
+assets and an R2 bucket). Paths in this document that are not in this repository (`docs/`, `packages/`, `scripts/`)
+are webpod's.
+
+The shared execution origin of webpod apps (`docs/deploy.md`, "Execution origin"): a pod booted with
+`executionOrigin: "https://webpodexec.top/webpod/v<version>/sdk/exec-frame.html"` runs in a hidden, cross-origin
+isolated frame of this site, away from the app's origin, its storage and its cookies. The site is a registrable
+domain of its own, so it is another site than every app that embeds it.
+
+Per SDK version, under `/webpod/v<version>/`:
+
+| Path | What | Where |
+|---|---|---|
+| `sdk/` | `@webpodjs/sdk`'s `dist` (`exec-frame.html`, `exec/frame.js`), and `webpod-exec.json` (`{ "hosts": ["*"] }`) | static assets |
+| `engine/` | the engine's runtime files (`guest/` and `agent/` are inside `webpod-guest.data`) | static assets |
+| `fs-worker/`, `net-worker/`, `host-exec/` | the Workers' `dist`: Workers are same-origin with their page | static assets |
+| `images/<name>/` | the built-in images with their boot snapshots (`root.erofs` is 175 MB, over the static assets' 25 MiB) | R2 `webpod-exec`, key = URL path, through the Worker (Range requests) |
+
+Every response has `Cross-Origin-Embedder-Policy: require-corp` and `Cross-Origin-Resource-Policy: cross-origin`;
+each version's frame page and Worker scripts get the Content Security Policy that version's `@webpodjs/vite-plugin`
+gives an execution origin (`executionHeaders(path, ["*"])`, written into `_headers` by `headers.mjs`): so a
+version's CSPs are the ones its SDK was tested with, and a later plugin never changes an older version's.
+
+`hosts: ["*"]` (and `frame-ancestors *`) is safe here because browsers partition an embedded frame's storage by
+the top-level site: every app that embeds the frame gets an empty, separate execution origin of its own.
+
+The Worker (`src/worker.js`) only sees the paths that are not a static file: it serves `/webpod/v<version>/images/`
+from R2 (single `bytes=` ranges, `ETag`, 304, 416) and answers 404 otherwise, 405 to methods other than GET and HEAD.
+
+## Set up (once)
+
+- **Domain**: the `webpodexec.top` zone in the same Cloudflare account (`wrangler.toml`'s `[env.production]`: a
+  custom domain route).
+- **R2**: `npx wrangler r2 bucket create webpod-exec` (the Deploy to Cloudflare button makes one).
+
+`wrangler.toml`'s top level deploys anywhere (workers.dev); `[env.production]` is webpodexec.top's. A deploy of your
+own (the Deploy to Cloudflare button) serves every listed version on workers.dev, or a domain you add to the Worker;
+apps use it with `executionOrigin: "https://<its host>/webpod/v<version>/sdk/exec-frame.html"`. It should be a site
+of its own (a registrable domain), not one of the apps that embed it.
+
+## Releases
+
+A version's files come from its releases, downloaded from GitHub without a login (`release.sh`; cached in
+`~/.cache/webpod/releases/v<version>`, `WEBPOD_RELEASE_CACHE`), each file checked against its release's
+`SHA256SUMS`:
+
+| Assets | Release |
+|---|---|
+| `webpod-engine-qemu-wasm-<v>.tar.zst`, `webpodjs-{sdk,fs-worker,net-worker,host-exec,vite-plugin}-<v>.tgz` | [webpodjs/webpod](https://github.com/webpodjs/webpod/releases) `v<v>` |
+| `webpod-image-<name>-<v>.tar.zst`, `webpod-npm-tree-<v>.bin` | [webpodjs/webpod-images](https://github.com/webpodjs/webpod-images/releases) `v<v>` (up to 0.3.2: webpodjs/webpod's) |
+
+The release needs `webpodjs-host-exec-<version>.tgz` for pods to run host processes there, and
+`webpod-npm-tree-<version>.bin` for npm (served as `host-exec/tree.bin`, the frame's default `hostExec.tree`);
+releases from 0.2.0 have both. Unpacking uses `zstd`, or node's zlib (22.15 on) where there is none.
+
+## Cloudflare Workers Builds
+
+The repository deploys itself on Cloudflare (Workers & Pages, the Worker, Settings, Build), connected to
+`webpodjs/webpod-exec`:
+
+| Setting | Value |
+|---|---|
+| Build command | `npm run build` (`build.sh`: every version in `versions`, from its releases) |
+| Deploy command | `npm run deploy` (`deploy.sh`: `check-versions.mjs`, the images of versions not in R2 yet, then `wrangler deploy`) |
+| Root directory | `/` |
+| Build variables | `CLOUDFLARE_ENV=production` (webpodexec.top's; not for a deploy of your own) |
+| Production branch | `main` |
+
+The build's API token must be able to write to R2 (Workers R2 Storage: Edit) for `deploy.sh`'s uploads. The Deploy to
+Cloudflare button takes the same commands from `package.json`, and makes the bucket.
+
+`deploy.sh` uploads a version's images (`root.erofs` is 175 MB) once: it checks for each listed version's
+`webpod/v<version>/images/node-fast/boot/boot.json` in the bucket (the last object of a version it uploads, so an
+upload cut short is done again), and uploads the images of a version without it from its webpod-images release.
+
+## Deploy a version
+
+Once the version's releases are out (webpodjs/webpod's `v<version>` and webpodjs/webpod-images' `v<version>`): add it
+to `versions` and push to `main`; Workers Builds rebuilds the site and deploys it, the new version's images first. A
+deploy replaces the whole set of static assets, so every version stays listed: `deploy.sh` refuses a `versions`
+that lacks a published version (`check-versions.mjs`: every SDK version on npm from the oldest one listed on).
+
+**Deploy the execution origin before publishing the SDK** whose default it is: until its files are live, a pod that
+boots there fails with `ENGINE_UNAVAILABLE` (the frame does not answer), which is safe, but every app on that SDK
+fails (`docs/release.md`; the same goes for `webpodsandbox.top`'s relay, webpodjs/webpod-sandbox).
+
+By hand, from a directory with the version's assets (webpod's `scripts/release/build-assets.sh` output and
+webpod-images' `release.sh` output together; rename one of the two `SHA256SUMS`, e.g. `SHA256SUMS.images`: every
+`SHA256SUMS*` there is checked):
+
+```sh
+npm install
+npx wrangler login # or CLOUDFLARE_API_TOKEN
+sh build.sh 0.3.3 /path/to/release-assets   # every listed version from its releases, 0.3.3 (images too) from the directory
+CLOUDFLARE_ENV=production sh deploy.sh       # 0.3.3's images to R2, wrangler deploy; then adds 0.3.3 to versions: commit it
+```
+
+## Local check
+
+```sh
+npm test # R2 paths, ranges, headers, _headers (headers.mjs)
+sh build.sh <version> /path/to/release-assets && sh deploy.sh --local # dist/, and the images into wrangler dev's local R2
+npx wrangler dev --port 8790
+```
+
+then an app on another site (`http://127.0.0.1:<port>`, cross-origin isolated) booting
+`Pod.boot({ executionOrigin: "http://localhost:8790/webpod/v<version>/sdk/exec-frame.html", engine: { manifestUrl:
+"/webpod/v<version>/engine/engine-manifest.json", fs: { url: "/webpod/v<version>/fs-worker/worker.js", init: {
+imageUrl: "/webpod/v<version>/images/base/root.erofs", manifestUrl: "/webpod/v<version>/images/base/root.erofs.wpim",
+… } } } })`. Checked that way with develop's SDK, the 0.1.3 engine and base image (as `0.0.0-t92`): the pod boots in
+the frame and runs `sh` in Chromium, Firefox and WebKit.
