@@ -17,7 +17,7 @@ jobs:
           node-version: 22
       - run: npm ci --no-audit --no-fund
       - run: npm test
-      - run: sh -n build.sh && sh -n deploy.sh && sh -n release.sh
+      - run: sh -n build.sh && sh -n deploy.sh && sh -n release.sh && sh -n prune.sh
       # The site as Workers Builds builds it (every listed version from its releases), and the Worker's bundle.
       - run: npm run build
       - run: npx wrangler deploy --dry-run --env production

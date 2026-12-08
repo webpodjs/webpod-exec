@@ -1,7 +1,8 @@
 // webpodexec.top: the shared execution origin of webpod apps (README.md). Its files are static assets (build.sh,
 // _headers), answered before this Worker runs; the Worker only serves what static assets cannot hold, the pod
-// images with their boot snapshots (root.erofs is 175 MB), from R2, with Range requests, and 404 otherwise. Every
-// response is embeddable by cross-origin isolated apps of any site.
+// images with their boot snapshots (root.erofs is 175 MB), with Range requests, and 404 otherwise: from R2 for the
+// versions R2_VERSIONS names (README "Images in R2"), else (and for an object R2 has not got) from their GitHub
+// releases' file assets, through here. Every response is embeddable by cross-origin isolated apps of any site.
 const ISOLATION = {
   "Cross-Origin-Embedder-Policy": "require-corp",
   "Cross-Origin-Resource-Policy": "cross-origin",
@@ -9,6 +10,46 @@ const ISOLATION = {
 
 /** Paths served from R2: a version's images. */
 export const R2_PATH = /^\/webpod\/v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\/images\//;
+/** An image file's path: its version, image and path in the image. */
+const IMAGE_PATH = /^\/webpod\/v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\/images\/([a-z0-9][a-z0-9-]*)\/((?:[A-Za-z0-9_][A-Za-z0-9._-]*\/)*[A-Za-z0-9_][A-Za-z0-9._-]*)$/;
+
+/** a.b.c(-pre) compared: numbers, then a pre-release before its release (pre-releases between them by their text). */
+export function compareVersions(a, b) {
+  const [ac, ap = ""] = a.split(/-(.*)/), [bc, bp = ""] = b.split(/-(.*)/);
+  const x = ac.split(".").map(Number), y = bc.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+  if (ap === bp) return 0;
+  if (!ap || !bp) return ap ? -1 : 1;
+  return ap < bp ? -1 : 1;
+}
+
+/**
+ * R2_VERSIONS: comparators separated by spaces, all of which a version meets (`>=0.3.0`, `>=0.3.0 <1.0.0`; ops >=, >,
+ * <=, <, =); empty or unset: every version. A predicate on versions; throws on what it cannot read.
+ */
+export function versionRange(spec = "") {
+  const tests = spec.trim().split(/\s+/).filter(Boolean).map((c) => {
+    const m = /^(>=|<=|>|<|=)?v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(c);
+    if (!m) throw new Error(`R2_VERSIONS: cannot read ${JSON.stringify(c)}`);
+    const [, op = "=", v] = m;
+    return (x) => {
+      const c = compareVersions(x, v);
+      return op === ">=" ? c >= 0 : op === ">" ? c > 0 : op === "<=" ? c <= 0 : op === "<" ? c < 0 : c === 0;
+    };
+  });
+  return (v) => tests.every((t) => t(v));
+}
+
+/** An image file's asset name on its GitHub release (webpod-images' release.sh, files.sh): its path's slashes as --. */
+export function assetName(name, version, rel) {
+  return `webpod-image-${name}-${version}--${rel.replaceAll("/", "--")}`;
+}
+
+/** The releases an image file is looked for in, in order: webpod-images', then webpod's (images up to 0.3.2). */
+const RELEASES = ["https://github.com/webpodjs/webpod-images/releases/download", "https://github.com/webpodjs/webpod/releases/download"];
+/** The hosts GitHub sends a release asset's download to: no other is followed. */
+const ASSET_HOSTS = new Set(["release-assets.githubusercontent.com", "objects.githubusercontent.com", "github-releases.githubusercontent.com"]);
+const PASSED_ON = ["Content-Length", "Content-Range", "ETag", "Last-Modified"];
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -86,6 +127,51 @@ async function fromR2(req, env, path) {
   return new Response(obj.body, { status: 206, headers: h });
 }
 
+/** A 502 that says why (x-webpod-error): GitHub refused, failed or sent the download elsewhere. */
+function badGateway(why) {
+  return new Response(`bad gateway: ${why}\n`, { status: 502, headers: { "Content-Type": "text/plain", "Cache-Control": "no-store", "x-webpod-error": why, ...ISOLATION } });
+}
+
+/**
+ * An image file from its GitHub release (a release asset of its own): the first release that has it, its download
+ * followed only to GitHub's asset hosts, the client's Range and conditionals passed on, the answer with this site's
+ * headers. null: no release has it.
+ */
+async function fromGitHub(req, path, version, name, rel) {
+  const asset = assetName(name, version, rel);
+  for (const base of RELEASES) {
+    const url = `${base}/v${version}/${asset}`;
+    let r;
+    try {
+      r = await fetch(url, { method: "HEAD", redirect: "manual" });
+    } catch (e) {
+      return badGateway(`${url}: ${e?.message ?? e}`);
+    }
+    if (r.status === 404) continue;
+    if (![301, 302, 303, 307, 308].includes(r.status)) return badGateway(`${url}: HTTP ${r.status}`);
+    let to;
+    try {
+      to = new URL(r.headers.get("Location") ?? "", url);
+    } catch {
+      return badGateway(`${url}: a redirect without a location`);
+    }
+    if (to.protocol !== "https:" || !ASSET_HOSTS.has(to.hostname)) return badGateway(`${url}: redirected to ${to.hostname}`);
+    const headers = new Headers();
+    for (const k of ["Range", "If-None-Match", "If-Modified-Since"]) if (req.headers.has(k)) headers.set(k, req.headers.get(k));
+    let a;
+    try {
+      a = await fetch(to.href, { method: req.method, headers, redirect: "manual" });
+    } catch (e) {
+      return badGateway(`${asset}: ${e?.message ?? e}`);
+    }
+    if (![200, 206, 304, 416].includes(a.status)) return badGateway(`${asset}: HTTP ${a.status} from ${to.hostname}`);
+    const h = new Headers({ "Content-Type": contentType(path), "Accept-Ranges": "bytes", "Cache-Control": cacheControl(path), ...ISOLATION });
+    for (const k of PASSED_ON) if (a.headers.has(k)) h.set(k, a.headers.get(k));
+    return new Response(req.method === "HEAD" || a.status === 304 ? null : a.body, { status: a.status, headers: h });
+  }
+  return null;
+}
+
 export default {
   async fetch(req, env) {
     if (req.method !== "GET" && req.method !== "HEAD") {
@@ -97,8 +183,15 @@ export default {
     } catch {
       return new Response("bad request\n", { status: 400, headers: { "Content-Type": "text/plain", ...ISOLATION } });
     }
-    const r2 = R2_PATH.test(path) ? await fromR2(req, env, path) : null;
-    if (r2) return r2;
+    const image = IMAGE_PATH.exec(path);
+    if (image) {
+      const [, version, name, rel] = image;
+      // In R2 (R2_VERSIONS); what it has not got (an upload under way, a version out of the range) from GitHub.
+      const r2 = versionRange(env.R2_VERSIONS)(version) ? await fromR2(req, env, path) : null;
+      if (r2) return r2;
+      const gh = await fromGitHub(req, path, version, name, rel);
+      if (gh) return gh;
+    }
     return new Response("not found\n", { status: 404, headers: { "Content-Type": "text/plain", "Cache-Control": "no-cache", ...ISOLATION } });
   },
 };
