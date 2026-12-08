@@ -26,3 +26,9 @@ routes = [{ pattern = "webpodexec.top", custom_domain = true }]
 [[env.production.r2_buckets]]
 binding = "BUCKET"
 bucket_name = "webpod-exec"
+
+# Workers Builds' previews of pull requests (npx wrangler preview, the non-production branch deploy command): the
+# same bucket, which a preview only reads (deploy.sh, which uploads, runs for production only).
+[[previews.r2_buckets]]
+binding = "BUCKET"
+bucket_name = "webpod-exec"
