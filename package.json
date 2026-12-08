@@ -13,7 +13,8 @@
     "build": "sh build.sh",
     "deploy": "sh deploy.sh",
     "dev": "wrangler dev",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "prune-r2": "sh prune.sh"
   },
   "devDependencies": {
     "wrangler": "^4.169.1"

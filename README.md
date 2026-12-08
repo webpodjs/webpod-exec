@@ -18,7 +18,7 @@ Per SDK version, under `/webpod/v<version>/`:
 | `sdk/` | `@webpodjs/sdk`'s `dist` (`exec-frame.html`, `exec/frame.js`), and `webpod-exec.json` (`{ "hosts": ["*"] }`) | static assets |
 | `engine/` | the engine's runtime files (`guest/` and `agent/` are inside `webpod-guest.data`) | static assets |
 | `fs-worker/`, `net-worker/`, `host-exec/` | the Workers' `dist`: Workers are same-origin with their page | static assets |
-| `images/<name>/` | the built-in images with their boot snapshots (`root.erofs` is 175 MB, over the static assets' 25 MiB) | R2 `webpod-exec`, key = URL path, through the Worker (Range requests) |
+| `images/<name>/` | the built-in images with their boot snapshots (`root.erofs` is 175 MB, over the static assets' 25 MiB) | R2 `webpod-exec`, key = URL path, through the Worker (Range requests); versions outside `R2_VERSIONS` from their GitHub releases ("Images in R2") |
 
 Every response has `Cross-Origin-Embedder-Policy: require-corp` and `Cross-Origin-Resource-Policy: cross-origin`;
 each version's frame page and Worker scripts get the Content Security Policy that version's `@webpodjs/vite-plugin`
@@ -29,7 +29,8 @@ version's CSPs are the ones its SDK was tested with, and a later plugin never ch
 the top-level site: every app that embeds the frame gets an empty, separate execution origin of its own.
 
 The Worker (`src/worker.js`) only sees the paths that are not a static file: it serves `/webpod/v<version>/images/`
-from R2 (single `bytes=` ranges, `ETag`, 304, 416) and answers 404 otherwise, 405 to methods other than GET and HEAD.
+from R2 (single `bytes=` ranges, `ETag`, 304, 416), or from GitHub what R2 does not hold ("Images in R2"), and
+answers 404 otherwise, 405 to methods other than GET and HEAD.
 
 ## Set up (once)
 
@@ -56,6 +57,32 @@ A version's files come from its releases, downloaded from GitHub without a login
 The release needs `webpodjs-host-exec-<version>.tgz` for pods to run host processes there, and
 `webpod-npm-tree-<version>.bin` for npm (served as `host-exec/tree.bin`, the frame's default `hostExec.tree`);
 releases from 0.2.0 have both. Unpacking uses `zstd`, or node's zlib (22.15 on) where there is none.
+
+## Images in R2
+
+R2 holds the images of the versions `R2_VERSIONS` names (`wrangler.toml`'s `[vars]`, `[env.production.vars]`:
+comparators such as `>=0.3.0` or `>=0.3.0 <1.0.0`; unset, every version). The Worker serves the other versions'
+images from their GitHub releases, and also any image file R2 has not got (an upload that is still under way):
+
+- **Assets**: each file of an image is a release asset of its own, `webpod-image-<name>-<version>--<path>` with the
+  path's slashes as `--` (`webpod-image-node-fast-0.2.7--root.erofs`, `...--boot--ram.img.wpz`), listed in the
+  release's `SHA256SUMS`. webpod-images' `release.sh` uploads them with each release, and its `files.sh` adds them
+  to a release that has only the images' `.tar.zst`. Releases from 0.3.3 on are webpodjs/webpod-images', older ones
+  webpodjs/webpod's; the Worker looks in that order, as `release.sh` here does.
+- **Proxy**: the Worker asks the release for the asset, and follows its redirect only to GitHub's asset hosts
+  (`release-assets.githubusercontent.com`, `objects.githubusercontent.com`). It passes the client's `Range`,
+  `If-None-Match` and `If-Modified-Since` on (206, 304 and 416 pass through), and answers with this site's
+  headers: COEP and CORP (GitHub sends no CORS or CORP headers, and the FS Worker reads the images from this origin),
+  the content type, and a year's `Cache-Control`. It proxies nothing but these asset names of these two releases.
+  When GitHub fails (rate limits, 5xx) or redirects elsewhere, the answer is 502, with `x-webpod-error` saying why.
+- **Deploying**: `deploy.sh` uploads only the versions `R2_VERSIONS` takes (`r2-versions.mjs` lists them).
+  `npm run prune-r2` (`prune.sh`) lists the R2 objects of the versions it leaves out, from their releases' file
+  assets, and `npm run prune-r2 -- --yes` deletes them. A version whose releases have no file assets yet keeps
+  its images in R2, so it does not stop being served.
+
+webpodexec.top keeps the images from 0.3.0 on in R2 (`R2_VERSIONS = ">=0.3.0"`). The 0.2 versions' releases get their
+file assets (webpod-images' `files.sh`), and once they are there and serve, `prune-r2 --yes` removes those versions
+from R2.
 
 ## Cloudflare Workers Builds
 

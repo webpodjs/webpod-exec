@@ -1,8 +1,9 @@
 #!/bin/sh
 # Deploys dist/ (build.sh): the images to the R2 bucket, then the Worker with dist/public as its static assets.
 # Versions add up: older ones stay, for apps still on them. Images: dist/r2 (a version build.sh took from a
-# directory), and every listed version whose images are not in the bucket yet (no $SENTINEL there), from its
-# releases (release.sh); a version's sentinel is its last object uploaded, so an upload cut short is done again.
+# directory), and every listed version R2_VERSIONS takes (r2-versions.mjs) whose images are not in the bucket yet (no
+# $SENTINEL there), from its releases (release.sh); a version's sentinel is its last object uploaded, so an upload cut
+# short is done again. The other versions' images the Worker serves from their GitHub releases (README "Images in R2").
 # A version build.sh added (dist/new-version) goes into versions once it is deployed: commit that file.
 # Usage: deploy.sh [--local] [<wrangler deploy options>...]   (npm run deploy; webpodexec.top: CLOUDFLARE_ENV=production)
 #   --local: dist/r2 into the local R2 of `wrangler dev`, without deploying.
@@ -35,7 +36,7 @@ upload() { # upload <dir> <version>: the objects under <dir> (keyed by their pat
 present() { npx wrangler r2 object get "$bucket/$(sentinel "$1")" --pipe $where > /dev/null 2>&1; }
 [ -n "$new" ] && upload dist/r2 "$new"
 [ "$where" = --local ] && exit 0
-for v in $(grep -v '^#' versions); do
+for v in $(node r2-versions.mjs versions); do
   [ "$v" = "$new" ] && continue
   present "$v" && continue
   echo "== v$v: images not in $bucket, from its releases"
