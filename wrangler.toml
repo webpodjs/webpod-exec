@@ -26,7 +26,9 @@ R2_VERSIONS = ">=0.3.0"
 [env.production]
 name = "webpodexec-top"
 workers_dev = false
-routes = [{ pattern = "webpodexec.top", custom_domain = true }]
+# exec.webpod.top: the same files on WebCode's site, for WebCode's optional same-site execution origin (README.md,
+# "exec.webpod.top").
+routes = [{ pattern = "webpodexec.top", custom_domain = true }, { pattern = "exec.webpod.top", custom_domain = true }]
 
 [[env.production.r2_buckets]]
 binding = "BUCKET"
