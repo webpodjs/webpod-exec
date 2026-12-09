@@ -4,7 +4,8 @@
 #   dist/public/webpod/v<version>/sdk/          @webpodjs/sdk's dist (exec-frame.html), and webpod-exec.json
 #   dist/public/webpod/v<version>/engine/       the engine (its runtime files: guest/ and agent/ are in webpod-guest.data)
 #   dist/public/webpod/v<version>/fs-worker/, net-worker/, host-exec/   the Workers (same-origin with the frame);
-#                                               host-exec/tree.bin: npm's read-only tree (webpod-npm-tree-<version>.bin)
+#                                               host-exec/tree.bin: npm's read-only tree (webpod-npm-tree-<version>.bin),
+#                                               and tree.bin.gz, its gzip copy (gzip.mjs), where that version's SDK reads it
 #   dist/r2/webpod/v<version>/images/<name>/    with <version> <assets dir>: that version's images with their boot
 #                                               snapshots, R2 objects (root.erofs is 175 MB) that deploy.sh uploads
 #   dist/public/_headers                        each version's headers, from its @webpodjs/vite-plugin (headers.mjs)
@@ -47,7 +48,10 @@ put() { # put <version> <assets dir> <images: 0|1>
     if [ -f "$d/webpodjs-$p-$v.tgz" ]; then unpack "$d/webpodjs-$p-$v.tgz" "$b/$p"; fi
   done
   # npm's tree for host processes (hostExec.tree's default in the frame: ../host-exec/tree.bin).
-  if [ -f "$d/webpod-npm-tree-$v.bin" ] && [ -d "$b/host-exec" ]; then cp "$d/webpod-npm-tree-$v.bin" "$b/host-exec/tree.bin"
+  if [ -f "$d/webpod-npm-tree-$v.bin" ] && [ -d "$b/host-exec" ]; then
+    cp "$d/webpod-npm-tree-$v.bin" "$b/host-exec/tree.bin"
+    # Its gzip copy, which the SDK fetches first from 0.5 on (a quarter of its size: CDNs do not compress octet-stream).
+    if [ -f "$b/sdk/host-exec/gzip.js" ]; then node "$here/gzip.mjs" "$b/host-exec/tree.bin"; fi
   elif [ -d "$b/host-exec" ]; then echo "warning: no webpod-npm-tree-$v.bin in $d: host processes there have no npm" >&2; fi
   unpack "$d/webpodjs-vite-plugin-$v.tgz" "$out/plugins/v$v"
   # Any app may embed it: browsers partition the frame's storage by the embedding site (docs/deploy.md).

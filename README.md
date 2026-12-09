@@ -68,7 +68,11 @@ A version's files come from its releases, downloaded from GitHub without a login
 
 The release needs `webpodjs-host-exec-<version>.tgz` for pods to run host processes there, and
 `webpod-npm-tree-<version>.bin` for npm (served as `host-exec/tree.bin`, the frame's default `hostExec.tree`);
-releases from 0.2.0 have both. Unpacking uses `zstd`, or node's zlib (22.15 on) where there is none.
+releases from 0.2.0 have both. Where the version's SDK reads one (0.5 on), the tree's gzip copy goes next to it as
+`host-exec/tree.bin.gz` (`gzip.mjs`: gzip with the tree's size in its header; 4 MB of 17), which the SDK fetches
+first, and so does the engine's guest package's, `engine/webpod-guest.data.gz` (in the engine's release from 0.5): CDNs
+do not compress `application/octet-stream`. Both are served as they are: check that a deploy sends no
+`Content-Encoding` for them (`curl -sI .../host-exec/tree.bin.gz`), or the SDK fetches the files themselves again. Unpacking uses `zstd`, or node's zlib (22.15 on) where there is none.
 
 ## Images in R2
 

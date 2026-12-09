@@ -2,6 +2,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import worker, { R2_PATH, cacheControl, compareVersions, versionRange } from "../src/worker.js";
 import { headersFile } from "../headers.mjs";
+import { gzipCopy } from "../gzip.mjs";
+import { gunzipSync } from "node:zlib";
+
+test("gzipCopy: gzip with the file's size in the header's WP subfield", () => {
+  const data = Buffer.from(Array.from({ length: 100_000 }, (_, i) => i % 97));
+  const gz = gzipCopy(data);
+  assert.deepEqual(gunzipSync(gz), data);
+  assert.deepEqual([...gz.subarray(0, 4)], [0x1f, 0x8b, 8, 4]);
+  assert.equal(gz.readUInt16LE(10), 12);
+  assert.equal(gz.subarray(12, 14).toString(), "WP");
+  assert.equal(gz.readUInt16LE(14), 8);
+  assert.equal(gz.readBigUInt64LE(16), BigInt(data.length));
+  assert.ok(gz.length < data.length / 10);
+});
 
 test("R2_PATH: a version's images only", () => {
   assert.ok(R2_PATH.test("/webpod/v0.1.4/images/node/root.erofs.wpz"));
