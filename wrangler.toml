@@ -24,7 +24,9 @@ bucket_name = "webpod-exec"
 R2_VERSIONS = ">=0.3.0"
 
 [env.production]
-name = "webpodexec-top"
+# The Worker that serves webpodexec.top (Workers Builds deploys it): a manual deploy goes to the same one. The top
+# level's name is the Deploy to Cloudflare button's.
+name = "webpod-exec"
 workers_dev = false
 # exec.webpod.top: the same files on WebCode's site, for WebCode's optional same-site execution origin (README.md,
 # "exec.webpod.top").
