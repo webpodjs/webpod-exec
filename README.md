@@ -43,6 +43,16 @@ own (the Deploy to Cloudflare button) serves every listed version on workers.dev
 apps use it with `executionOrigin: "https://<its host>/webpod/v<version>/sdk/exec-frame.html"`. It should be a site
 of its own (a registrable domain), not one of the apps that embed it.
 
+### exec.webpod.top
+
+The production Worker also answers on `exec.webpod.top` (a second Custom Domain, in the webpod.top zone): the same
+files, for WebCode (on `webpod.top`) to offer as an option, off by default. There the execution origin is on the app's
+own site, so a browser that limits the storage of frames of another site (Safari's quota for a third-party frame)
+gives the pods the app's storage; the cost is weaker isolation, as the pod's code is then same-site with WebCode
+(WebCode warns about it when it is turned on). The headers are the same as on webpodexec.top: static assets answer
+every host alike, and `frame-ancestors *` already lets webpod.top embed the frame (narrowing it to webpod.top there
+would need the Worker in front of the assets, for no gain: an embedding by another site gets storage of its own).
+
 ## Releases
 
 A version's files come from its releases, downloaded from GitHub without a login (`release.sh`; cached in
