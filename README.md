@@ -20,8 +20,10 @@ Per SDK version, under `/webpod/v<version>/`:
 | `fs-worker/`, `net-worker/`, `host-exec/` | the Workers' `dist`: Workers are same-origin with their page | static assets |
 | `images/<name>/` | the built-in images with their boot snapshots (`root.erofs` is 175 MB, over the static assets' 25 MiB) | R2 `webpod-exec`, key = URL path, through the Worker (Range requests); versions outside `R2_VERSIONS` from their GitHub releases ("Images in R2") |
 
-Every response has `Cross-Origin-Embedder-Policy: require-corp` and `Cross-Origin-Resource-Policy: cross-origin`;
-each version's frame page and Worker scripts get the Content Security Policy that version's `@webpodjs/vite-plugin`
+Every response has `Cross-Origin-Embedder-Policy: require-corp` and `Cross-Origin-Resource-Policy: cross-origin`,
+and every static file `Document-Isolation-Policy: isolate-and-require-corp` (`headers.mjs`, for every version: the
+plugin gives it from 0.5 on), with which Chromium isolates the frame under any page, one isolated by DIP rather than
+COOP and COEP too (browsers without DIP ignore it); each version's frame page and Worker scripts get the Content Security Policy that version's `@webpodjs/vite-plugin`
 gives an execution origin (`executionHeaders(path, ["*"])`, written into `_headers` by `headers.mjs`): so a
 version's CSPs are the ones its SDK was tested with, and a later plugin never changes an older version's.
 

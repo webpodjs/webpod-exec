@@ -8,13 +8,20 @@ import { join } from "node:path";
 
 export const HOSTS = ["*"];
 
+/**
+ * Every version's frame isolates itself in Chromium (137 and later), under a page isolated by Document-Isolation-Policy
+ * rather than COOP / COEP or under one not isolated at all, as the plugin's executionHeaders give it from 0.5 on: the
+ * versions before have it here too. Browsers without DIP ignore it.
+ */
+export const DIP = { "Document-Isolation-Policy": "isolate-and-require-corp" };
+
 /** The _headers text for `versions`, given `headersOf(version)` = that version's executionHeaders. */
 export function headersFile(versions, headersOf) {
   const block = (path, h) => `${path}\n${Object.entries(h).map(([k, v]) => `  ${k}: ${v}\n`).join("")}`;
   const blocks = [
     "# Headers of webpodexec.top's static assets (build.sh, from each version's @webpodjs/vite-plugin).\n",
     // Every file, as the plugin's root: cross-origin isolated, embeddable by any app.
-    block("/*", headersOf(versions.at(-1))(`/`, HOSTS)),
+    block("/*", { ...headersOf(versions.at(-1))(`/`, HOSTS), ...DIP }),
     // Under /webpod/ only versions' directories, whose files never change.
     block("/webpod/*", { "Cache-Control": "public, max-age=31536000, immutable" }),
   ];
