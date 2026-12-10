@@ -36,6 +36,33 @@ The Worker (`src/worker.js`) only sees the paths that are not a static file: it 
 from R2 (single `bytes=` ranges, `ETag`, 304, 416), or from GitHub what R2 does not hold ("Images in R2"), and
 answers 404 otherwise, 405 to methods other than GET and HEAD.
 
+## Versions served
+
+webpodexec.top serves the latest minor line and the one before it: at 0.5.0, 0.4.0–0.4.4 and 0.5.0. Each minor
+release drops the line before the previous one (0.6.0 drops 0.4.x). A release candidate is listed only while it is
+validated, in place of the one before it, and goes once its release is out. Patch releases of the two lines are added
+as they come out.
+
+For an app on an SDK of a dropped line, the execution origin its pods use by default stops answering. With
+`hostExec.node` and no `executionOrigin`, a pod runs in `https://webpodexec.top/webpod/v<version>/sdk/exec-frame.html`
+(`Pod.defaultExecutionOrigin`), so its boot then fails with `ENGINE_UNAVAILABLE` (the frame does not answer). Such an
+app needs one of:
+
+- an execution origin of its own, given as `executionOrigin`: this repository deployed with its version listed (the
+  Deploy to Cloudflare button above);
+- `executionOrigin: false`, which runs the pod in the app's page, for code it trusts;
+- an SDK of a line served here.
+
+Apps that give their own `executionOrigin` are not affected.
+
+At a minor release X.Y.0 (webpod's `docs/contributing/release.md`, step 7):
+
+1. `versions` gets X.Y.0, and loses the line X.(Y-2) and every release candidate.
+2. `R2_VERSIONS` becomes `>=X.(Y-1).0`, in `[vars]` and in `[env.production.vars]`.
+3. Once the deploy serves X.Y.0 (its frame and its images), the dropped versions' images go from R2.
+   `CLOUDFLARE_ENV=production sh prune.sh <version>...` lists them, then `sh prune.sh --yes <version>...` deletes them
+   ("Images in R2"). `git log -p versions` shows every version the site listed.
+
 ## Set up (once)
 
 - **Domain**: the `webpodexec.top` zone in the same Cloudflare account (`wrangler.toml`'s `[env.production]`: a
@@ -97,10 +124,13 @@ images from their GitHub releases, and also any image file R2 has not got (an up
   `npm run prune-r2` (`prune.sh`) lists the R2 objects of the versions it leaves out, from their releases' file
   assets, and `npm run prune-r2 -- --yes` deletes them. A version whose releases have no file assets yet keeps
   its images in R2, so it does not stop being served.
+- **Pruning versions no longer served** ("Versions served"): `prune.sh <version>...` does the same for the versions
+  given, which `versions` no longer lists (a dropped line, release candidates). Their keys come from their releases'
+  file assets. Where there are none (0.3.x), they come from their images' archives, listed as they stream by (about
+  300 MB a version) and the listing kept in the release cache. It refuses a version whose images the site still serves
+  from R2.
 
-webpodexec.top keeps the images from 0.3.0 on in R2 (`R2_VERSIONS = ">=0.3.0"`). The 0.2 versions' releases get their
-file assets (webpod-images' `files.sh`), and once they are there and serve, `prune-r2 --yes` removes those versions
-from R2.
+webpodexec.top keeps the images of the versions it serves in R2 (`R2_VERSIONS = ">=0.4.0"`: its oldest line on).
 
 ## Cloudflare Workers Builds
 
@@ -126,8 +156,9 @@ upload cut short is done again), and uploads the images of a version without it 
 
 Once the version's releases are out (webpodjs/webpod's `v<version>` and webpodjs/webpod-images' `v<version>`): add it
 to `versions` and push to `main`; Workers Builds rebuilds the site and deploys it, the new version's images first. A
-deploy replaces the whole set of static assets, so every version stays listed: `deploy.sh` refuses a `versions`
-that lacks a published version (`check-versions.mjs`: every SDK version on npm from the oldest one listed on).
+deploy replaces the whole set of static assets, so every version of the lines served stays listed ("Versions
+served"). `deploy.sh` refuses a `versions` that lacks a published version (`check-versions.mjs`: every SDK version on
+npm from the oldest one listed on), so a line can only go from the start of the list.
 
 **Deploy the execution origin before publishing the SDK** whose default it is: until its files are live, a pod that
 boots there fails with `ENGINE_UNAVAILABLE` (the frame does not answer), which is safe, but every app on that SDK

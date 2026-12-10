@@ -18,10 +18,11 @@ html_handling = "none"
 binding = "BUCKET"
 bucket_name = "webpod-exec"
 
-# The versions whose images R2 holds (README "Images in R2"): comparators such as ">=0.3.0" or ">=0.3.0 <1.0.0"; the
+# The versions whose images R2 holds (README "Images in R2"): comparators such as ">=0.4.0" or ">=0.4.0 <1.0.0"; the
 # others' come from their GitHub releases through the Worker. deploy.sh and prune.sh read it too (r2-versions.mjs).
+# From the oldest version the site serves on (README "Versions served"), here and in [env.production.vars].
 [vars]
-R2_VERSIONS = ">=0.3.0"
+R2_VERSIONS = ">=0.4.0"
 
 [env.production]
 # The Worker that serves webpodexec.top (Workers Builds deploys it): a manual deploy goes to the same one. The top
@@ -37,7 +38,7 @@ binding = "BUCKET"
 bucket_name = "webpod-exec"
 
 [env.production.vars]
-R2_VERSIONS = ">=0.3.0"
+R2_VERSIONS = ">=0.4.0"
 
 # Workers Builds' previews of pull requests (npx wrangler preview, the non-production branch deploy command): the
 # same bucket, which a preview only reads (deploy.sh, which uploads, runs for production only).
