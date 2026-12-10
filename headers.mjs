@@ -15,6 +15,22 @@ export const HOSTS = ["*"];
  */
 export const DIP = { "Document-Isolation-Policy": "isolate-and-require-corp" };
 
+/**
+ * Every version's frame page may take compiled wasm modules (`script-src` with 'wasm-unsafe-eval'), as the plugin's
+ * executionHeaders give it from 0.5.0 on: host-exec's Workers share theirs through the frame, and Firefox refuses to
+ * deserialize a WebAssembly.Module in a page whose CSP does not allow wasm (each process then compiled its own). The
+ * versions before get it here: added to the frame CSP's script-src, or to its default-src as a script-src.
+ */
+export function frameCsp(csp) {
+  if (!csp) return csp;
+  const dir = (name) => csp.split(";").map((d) => d.trim()).find((d) => d === name || d.startsWith(name + " "));
+  const script = dir("script-src"), dflt = dir("default-src");
+  const has = (d) => / '(wasm-)?unsafe-eval'( |$)/.test(d + " ");
+  if (script) return has(script) ? csp : csp.replace(script, `${script} 'wasm-unsafe-eval'`);
+  if (dflt && !has(dflt)) return `${csp}; script-src${dflt.slice("default-src".length)} 'wasm-unsafe-eval'`;
+  return csp;
+}
+
 /** The _headers text for `versions`, given `headersOf(version)` = that version's executionHeaders. */
 export function headersFile(versions, headersOf) {
   const block = (path, h) => `${path}\n${Object.entries(h).map(([k, v]) => `  ${k}: ${v}\n`).join("")}`;
@@ -29,7 +45,7 @@ export function headersFile(versions, headersOf) {
     const h = headersOf(v);
     const base = `/webpod/v${v}`;
     const csp = (path) => ({ "Content-Security-Policy": h(path, HOSTS)["Content-Security-Policy"] });
-    blocks.push(block(`${base}/sdk/exec-frame.html`, csp(`${base}/sdk/exec-frame.html`)));
+    blocks.push(block(`${base}/sdk/exec-frame.html`, { "Content-Security-Policy": frameCsp(csp(`${base}/sdk/exec-frame.html`)["Content-Security-Policy"]) }));
     for (const dir of ["engine", "fs-worker", "net-worker", "host-exec"]) {
       const c = csp(`${base}/${dir}/x.js`);
       if (c["Content-Security-Policy"]) blocks.push(block(`${base}/${dir}/*`, c));

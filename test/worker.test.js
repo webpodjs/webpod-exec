@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import worker, { R2_PATH, cacheControl, compareVersions, versionRange } from "../src/worker.js";
-import { headersFile } from "../headers.mjs";
+import { frameCsp, headersFile } from "../headers.mjs";
 import { gzipCopy } from "../gzip.mjs";
 import { gunzipSync } from "node:zlib";
 
@@ -93,6 +93,20 @@ test("_headers: one CSP per path, from each version's plugin", () => {
   assert.deepEqual(rules["/webpod/*"], { "Cache-Control": "public, max-age=31536000, immutable" });
   // No other block carries COEP, CORP, DIP or Cache-Control: a path matching two blocks would get them twice.
   for (const [r, h] of Object.entries(rules)) if (r !== "/*" && r !== "/webpod/*") assert.deepEqual(Object.keys(h), ["Content-Security-Policy"], r);
+});
+
+test("_headers: every version's frame may take compiled wasm modules (Firefox: host-exec's, shared through it)", () => {
+  const f044 = "frame-ancestors *; default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self' https:";
+  assert.equal(frameCsp(f044), "frame-ancestors *; default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https:");
+  // 0.5.0 on: the plugin's own already
+  const f050 = "frame-ancestors *; default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https:";
+  assert.equal(frameCsp(f050), f050);
+  // a default-src only: a script-src of its sources
+  assert.equal(frameCsp("frame-ancestors *; default-src 'self'"), "frame-ancestors *; default-src 'self'; script-src 'self' 'wasm-unsafe-eval'");
+  // nothing that limits scripts: as it is
+  assert.equal(frameCsp("frame-ancestors *"), "frame-ancestors *");
+  const headersOf = () => (path, hosts) => (path.endsWith("/exec-frame.html") ? { "Content-Security-Policy": f044.replace("*", hosts.join(" ")) } : {});
+  assert.match(headersFile(["0.4.4"], headersOf), /\/webpod\/v0\.4\.4\/sdk\/exec-frame\.html\n {2}Content-Security-Policy: [^\n]*script-src 'self' 'wasm-unsafe-eval';/);
 });
 
 // GitHub's side, stubbed: release downloads answer 302 to release-assets.githubusercontent.com (or what a test says),
