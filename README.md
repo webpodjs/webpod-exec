@@ -25,7 +25,9 @@ and every static file `Document-Isolation-Policy: isolate-and-require-corp` (`he
 plugin gives it from 0.5 on), with which Chromium isolates the frame under any page, one isolated by DIP rather than
 COOP and COEP too (browsers without DIP ignore it); each version's frame page and Worker scripts get the Content Security Policy that version's `@webpodjs/vite-plugin`
 gives an execution origin (`executionHeaders(path, ["*"])`, written into `_headers` by `headers.mjs`): so a
-version's CSPs are the ones its SDK was tested with, and a later plugin never changes an older version's.
+version's CSPs are the ones its SDK was tested with, and a later plugin never changes an older version's. One
+exception, as for DIP: every version's frame page has `'wasm-unsafe-eval'` in its `script-src` (`frameCsp`; the plugin's
+own from 0.5.0 on), without which Firefox refuses the compiled wasm modules host-exec's Workers share through it.
 
 `hosts: ["*"]` (and `frame-ancestors *`) is safe here because browsers partition an embedded frame's storage by
 the top-level site: every app that embeds the frame gets an empty, separate execution origin of its own.
