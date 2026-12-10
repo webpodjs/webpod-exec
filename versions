@@ -1,20 +1,8 @@
-# SDK versions whose execution origin webpodexec.top serves (build.sh), one per line; deploy.sh adds a new one.
-0.2.0
-0.2.1
-0.2.2
-0.2.3
-0.2.4
-0.2.5
-0.2.6
-0.2.7
-0.3.0
-0.3.1
-0.3.2
-0.3.3
-0.3.4
+# SDK versions whose execution origin webpodexec.top serves (build.sh), one per line; deploy.sh adds a new one. The
+# latest minor line and the one before it (README "Versions served").
 0.4.0
 0.4.1
 0.4.2
 0.4.3
 0.4.4
-0.5.0-rc.3
+0.5.0
