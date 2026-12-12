@@ -38,10 +38,10 @@ answers 404 otherwise, 405 to methods other than GET and HEAD.
 
 ## Versions served
 
-webpodexec.top serves the latest minor line and the one before it: at 0.5.0, 0.4.0–0.4.4 and 0.5.0. Each minor
-release drops the line before the previous one (0.6.0 drops 0.4.x). A release candidate is listed only while it is
-validated, in place of the one before it, and goes once its release is out. Patch releases of the two lines are added
-as they come out.
+webpodexec.top serves the latest minor line and the one before it: at 0.6.0, 0.5.0–0.5.1 and 0.6.0. Each minor
+release drops the line before the previous one (0.6.0 dropped 0.4.x, 0.7.0 drops 0.5.x). A release candidate is
+listed only while it is validated, in place of the one before it, and goes once its release is out. Patch releases of
+the two lines are added as they come out.
 
 For an app on an SDK of a dropped line, the execution origin its pods use by default stops answering. With
 `hostExec.node` and no `executionOrigin`, a pod runs in `https://webpodexec.top/webpod/v<version>/sdk/exec-frame.html`
@@ -130,7 +130,7 @@ images from their GitHub releases, and also any image file R2 has not got (an up
   300 MB a version) and the listing kept in the release cache. It refuses a version whose images the site still serves
   from R2.
 
-webpodexec.top keeps the images of the versions it serves in R2 (`R2_VERSIONS = ">=0.4.0"`: its oldest line on).
+webpodexec.top keeps the images of the versions it serves in R2 (`R2_VERSIONS = ">=0.5.0"`: its oldest line on).
 
 ## Cloudflare Workers Builds
 
