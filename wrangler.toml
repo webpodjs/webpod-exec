@@ -30,7 +30,7 @@ bucket_name = "webpod-exec"
 R2_VERSIONS = ">=0.7.0"
 # The versions whose frame checks its embedder: the only ones served on an embedder's host (<key>.<domain>; README
 # "An execution origin per embedder"). Empty: none (no document on such a host). Here and in [env.production.vars].
-NAMESPACE_VERSIONS = ""
+NAMESPACE_VERSIONS = ">=0.9.0"
 
 [env.production]
 # The Worker that serves webpodexec.top (Workers Builds deploys it): a manual deploy goes to the same one. The top
@@ -39,7 +39,13 @@ name = "webpod-exec"
 workers_dev = false
 # exec.webpod.top: the same files on WebCode's site, for WebCode's optional same-site execution origin (README.md,
 # "exec.webpod.top").
-routes = [{ pattern = "webpodexec.top", custom_domain = true }, { pattern = "exec.webpod.top", custom_domain = true }]
+# *.webpodexec.top: an execution origin per embedder (README "An execution origin per embedder"), a wildcard route with
+# the zone's proxied wildcard DNS record; Universal SSL covers *.webpodexec.top.
+routes = [
+  { pattern = "webpodexec.top", custom_domain = true },
+  { pattern = "exec.webpod.top", custom_domain = true },
+  { pattern = "*.webpodexec.top/*", zone_name = "webpodexec.top" },
+]
 
 [[env.production.r2_buckets]]
 binding = "BUCKET"
@@ -47,7 +53,7 @@ bucket_name = "webpod-exec"
 
 [env.production.vars]
 R2_VERSIONS = ">=0.7.0"
-NAMESPACE_VERSIONS = ""
+NAMESPACE_VERSIONS = ">=0.9.0"
 
 # Workers Builds' previews of pull requests (npx wrangler preview, the non-production branch deploy command): the
 # same bucket, which a preview only reads (deploy.sh, which uploads, runs for production only).
