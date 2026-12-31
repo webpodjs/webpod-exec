@@ -37,6 +37,9 @@ NAMESPACE_VERSIONS = ">=0.9.0"
 # level's name is the Deploy to Cloudflare button's.
 name = "webpod-exec"
 workers_dev = false
+# Workers Builds' previews of pull requests on workers.dev: on, though workers_dev is off (preview_urls follows it
+# otherwise, and a deploy from here would turn them off).
+preview_urls = true
 # exec.webpod.top: the same files on WebCode's site, for WebCode's optional same-site execution origin (README.md,
 # "exec.webpod.top").
 # *.webpodexec.top: an execution origin per embedder (README "An execution origin per embedder"), a wildcard route with
