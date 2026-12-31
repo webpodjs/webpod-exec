@@ -18,7 +18,8 @@ new=$(cat dist/new-version 2> /dev/null || true)
 # A deploy replaces the site with dist/public: every SDK version published from the oldest one listed on must be in it.
 [ "$where" = --local ] || node check-versions.mjs versions $new
 bucket=$(sed -n 's/^bucket_name = "\(.*\)"/\1/p' wrangler.toml | head -n 1)
-# The object whose presence means a version's images are all in the bucket.
+# The object whose presence means a version's images are all in the bucket. The Worker reads it too (src/worker.js,
+# SENTINEL): with it there, a file the bucket lacks is a 404, not asked of GitHub.
 sentinel() { echo "webpod/v$1/images/${SENTINEL:-node-fast/boot/boot.json}"; }
 ctype() {
   case "$1" in

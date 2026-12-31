@@ -1,12 +1,15 @@
 // webpodexec.top: the shared execution origin of webpod apps (README.md). Its files are static assets (build.sh,
 // _headers), answered before this Worker runs; the Worker only serves what static assets cannot hold, the pod
 // images with their boot snapshots (root.erofs is 175 MB), with Range requests, and 404 otherwise: from R2 for the
-// versions R2_VERSIONS names (README "Images in R2"), else (and for an object R2 has not got) from their GitHub
-// releases' file assets, through here. Every response is embeddable by cross-origin isolated apps of any site.
+// versions R2_VERSIONS names (README "Images in R2"), else (and for an object R2 has not got while a version's
+// upload is under way) from their GitHub releases' file assets, through here. Every response is embeddable by cross-origin isolated apps of any site.
 const ISOLATION = {
   "Cross-Origin-Embedder-Policy": "require-corp",
   "Cross-Origin-Resource-Policy": "cross-origin",
 };
+
+/** The object whose presence means a version's images are all in R2 (deploy.sh's sentinel: its last upload). */
+export const SENTINEL = "node-fast/boot/boot.json";
 
 /** Paths served from R2: a version's images. */
 export const R2_PATH = /^\/webpod\/v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\/images\//;
@@ -186,10 +189,13 @@ export default {
     const image = IMAGE_PATH.exec(path);
     if (image) {
       const [, version, name, rel] = image;
-      // In R2 (R2_VERSIONS); what it has not got (an upload under way, a version out of the range) from GitHub.
-      const r2 = versionRange(env.R2_VERSIONS)(version) ? await fromR2(req, env, path) : null;
+      // In R2 (R2_VERSIONS); what it has not got from GitHub, unless the version's upload is complete (its sentinel
+      // is there): then R2 lacks only what does not exist, a 404 without spending a (rate-limited) GitHub request.
+      const inR2 = versionRange(env.R2_VERSIONS)(version);
+      const r2 = inR2 ? await fromR2(req, env, path) : null;
       if (r2) return r2;
-      const gh = await fromGitHub(req, path, version, name, rel);
+      const complete = inR2 && (await env.BUCKET.head(`webpod/v${version}/images/${SENTINEL}`));
+      const gh = complete ? null : await fromGitHub(req, path, version, name, rel);
       if (gh) return gh;
     }
     return new Response("not found\n", { status: 404, headers: { "Content-Type": "text/plain", "Cache-Control": "no-cache", ...ISOLATION } });

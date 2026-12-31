@@ -181,6 +181,33 @@ test("an image in R2_VERSIONS: from R2, and from GitHub what R2 has not got; a p
   assert.equal(calls.length, 2);
 });
 
+test("an image in R2_VERSIONS whose upload is complete: what R2 has not got is a 404, GitHub not asked", async (t) => {
+  // GitHub rate-limiting: any request to it would be a 502.
+  const calls = github(t, { releases: { "webpod-images": { "webpod-image-node-fast-0.8.2--root.erofs.prefetch.json": new Uint8Array([1]) } }, status: 429 });
+  const objects = new Map([["webpod/v0.8.2/images/node-fast/boot/boot.json", new Uint8Array([1])], ["webpod/v0.8.2/images/node-fast/build.json", new Uint8Array([2])]]);
+  const meta = (b) => ({ size: b.length, httpEtag: '"e"', uploaded: new Date(0) });
+  const env = {
+    R2_VERSIONS: ">=0.7.0",
+    BUCKET: { async head(k) { return objects.has(k) ? meta(objects.get(k)) : null; }, async get(k) { return objects.has(k) ? { ...meta(objects.get(k)), body: new Blob([objects.get(k)]).stream() } : null; } },
+  };
+  const at = (p, method = "GET", headers = {}) => worker.fetch(new Request("https://webpodexec.top/webpod/v0.8.2/images/" + p, { method, headers }), env);
+  assert.equal((await at("node-fast/build.json")).status, 200);
+  for (const p of ["node-fast/root.erofs.prefetch.json", "python/boot-384m/boot.json", "node-fast/missing-3.json"]) {
+    const r = await at(p);
+    assert.equal(r.status, 404, p);
+    assert.equal(r.headers.get("Cross-Origin-Resource-Policy"), "cross-origin");
+  }
+  assert.equal((await at("node-fast/missing.json", "HEAD")).status, 404);
+  assert.equal((await at("node-fast/missing.json", "GET", { Range: "bytes=0-9" })).status, 404);
+  assert.equal(calls.length, 0);
+  // Its upload under way (no sentinel yet): GitHub is asked, and its 429 is still a 502.
+  objects.delete("webpod/v0.8.2/images/node-fast/boot/boot.json");
+  const r = await at("node-fast/root.erofs.prefetch.json");
+  assert.equal(r.status, 502);
+  assert.match(r.headers.get("x-webpod-error"), /HTTP 429/);
+  assert.equal(calls.length, 1);
+});
+
 test("GitHub failing, or sending the download elsewhere: 502 with x-webpod-error", async (t) => {
   const env = { R2_VERSIONS: ">=0.3.0" };
   const path = "https://webpodexec.top/webpod/v0.2.7/images/base/root.erofs";
