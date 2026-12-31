@@ -178,7 +178,7 @@ async function fromGitHub(req, path, version, name, rel) {
 }
 
 /** Files a browser renders as a document that runs script: the only ones the Worker sees first (run_worker_first). */
-const DOCUMENT = /\.(html?|svg)$/i;
+const DOCUMENT = /\.(html?|svg|xml|xhtml)$/i;
 /** The frame page of a version. */
 const FRAME_PATH = /^\/webpod\/v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\/sdk\/exec-frame\.html$/;
 
@@ -214,7 +214,7 @@ export async function originKey(url) {
  */
 async function namespaceRefusal(req, env, key, path) {
   const frame = FRAME_PATH.exec(path);
-  if (!frame || !env.NAMESPACE_VERSIONS || !versionRange(env.NAMESPACE_VERSIONS)(frame[1])) {
+  if (!frame || !env.NAMESPACE_VERSIONS?.trim() || !versionRange(env.NAMESPACE_VERSIONS)(frame[1])) {
     return new Response("not found\n", { status: 404, headers: { "Content-Type": "text/plain", "Cache-Control": "no-cache", ...ISOLATION } });
   }
   if ((await originKey(req.headers.get("Referer") ?? "")) !== key) {

@@ -237,6 +237,8 @@ test("r2-versions.mjs: wrangler.toml's R2_VERSIONS for the environment", async (
 const keyOf = (origin) => createHash("sha256").update(origin).digest("hex").slice(0, 32);
 
 test("namespaceKeyOf and originKey: the SDK's executionKey", async () => {
+  // The SDK's test vectors.
+  for (const [o, k] of [["https://a-code.webpodapps.top", "3306dc794b79c1a3b78b8d54d11ea8d5"], ["https://abc-code.webpodapps.top", "e84b8a466a09f29937e1e7c53539ffbe"], ["http://localhost:4173", "cbb1830a69a59cc2bf204885b1460df6"], ["https://webpod.top", "7e93f869796210058897dbe3b4d89011"]]) assert.equal(await originKey(o), k, o);
   const k = keyOf("https://abc-code.webpodapps.top");
   assert.equal(await originKey("https://abc-code.webpodapps.top/some/path?q"), k);
   assert.equal(await originKey("https://abc-code.webpodapps.top:443/"), k);
@@ -279,9 +281,9 @@ test("documents on an embedder's host: its frame for that embedder only; elsewhe
   assert.equal((await at(ns, frame)).status, 403);
   assert.equal((await at(ns, "/webpod/v0.9.0/sdk/preview-relay.html", embedder + "/")).status, 404);
   assert.equal((await at(ns, "/webpod/v0.8.2/sdk/exec-frame.html", embedder + "/")).status, 404);
-  assert.equal((await at(ns, "/webpod/v0.9.0/engine/x.svg", embedder + "/")).status, 404);
-  // Without NAMESPACE_VERSIONS no frame is served on an embedder's host.
-  assert.equal((await worker.fetch(new Request(`https://${ns}${frame}`, { headers: { Referer: embedder } }), { ...env, ASSETS })).status, 404);
+  for (const p of ["/webpod/v0.9.0/engine/x.svg", "/webpod/v0.9.0/sdk/x.htm", "/webpod/v0.9.0/sdk/x.xml", "/webpod/v0.9.0/sdk/x.XHTML", "/webpod/v0.9.0/images/base/x.svg"]) assert.equal((await at(ns, p, embedder + "/")).status, 404, p);
+  // Without NAMESPACE_VERSIONS (or an empty one) no frame is served on an embedder's host.
+  for (const v of [undefined, "", "  "]) assert.equal((await worker.fetch(new Request(`https://${ns}${frame}`, { headers: { Referer: embedder } }), { ...env, ASSETS, NAMESPACE_VERSIONS: v })).status, 404, JSON.stringify(v));
 
   // The hosts of every embedder: static assets as they are, whoever asks.
   for (const host of ["webpodexec.top", "exec.webpod.top"]) {
@@ -292,4 +294,15 @@ test("documents on an embedder's host: its frame for that embedder only; elsewhe
   }
   // A document that is no asset: the 404 page.
   assert.equal((await at("webpodexec.top", "/webpod/v0.8.2/sdk/missing.html")).status, 404);
+});
+
+test("wrangler.toml: run_worker_first sends the Worker every document type it gates", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const toml = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
+  const globs = JSON.parse(/^run_worker_first = (\[.*\])$/m.exec(toml)[1]);
+  assert.deepEqual(globs.map((g) => g.replace("/webpod/*.", "")).sort(), ["htm", "html", "svg", "xhtml", "xml"]);
+  // The same versions at the top level and in env.production.
+  const ns = [...toml.matchAll(/^NAMESPACE_VERSIONS = "(.*)"$/gm)].map((m) => m[1]);
+  assert.equal(ns.length, 2);
+  assert.equal(ns[0], ns[1]);
 });

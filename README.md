@@ -36,7 +36,7 @@ The Worker (`src/worker.js`) only sees the paths that are not a static file: it 
 from R2 (single `bytes=` ranges, `ETag`, 304, 416), or from GitHub what R2 does not hold while a version's upload is
 under way or for versions R2 does not hold ("Images in R2"), and
 answers 404 otherwise, 405 to methods other than GET and HEAD. It also sees every document first (`/webpod/*.html`,
-`/webpod/*.svg`: `run_worker_first`), which it hands to the static assets (`env.ASSETS`, with their `_headers`) but on
+`.htm`, `.svg`, `.xml`, `.xhtml`: `run_worker_first`), which it hands to the static assets (`env.ASSETS`, with their `_headers`) but on
 an embedder's host ("An execution origin per embedder").
 
 ## An execution origin per embedder
@@ -51,7 +51,7 @@ not give them. The same files are served on every `<key>.webpodexec.top`, the ba
 - the frame (`sdk/exec-frame.html`) attaches only to the page whose key the host has (the SDK's own check, before it
   opens any storage);
 - the Worker serves a document only if it is the frame page of a version in `NAMESPACE_VERSIONS` (`wrangler.toml`:
-  the versions whose frame has that check; an older one admits any app, `"*"`), to a request whose `Referer` has an
+  the versions whose frame has that check; an older one admits any app, `"*"`; empty or unset: none), to a request whose `Referer` has an
   origin of the host's key (the SDK's iframe sends its page's origin, `referrerPolicy="origin"`), with
   `Cache-Control: no-cache` so that each load is checked; else 404 (another page, another version) or 403 (another
   embedder, no `Referer`). The other pages of the SDK's `dist` (`preview-relay.html` registers a service worker as it
