@@ -97,6 +97,11 @@ At a minor release X.Y.0 (webpod's `docs/contributing/release.md`, step 7):
   the Worker answers) for the route `*.webpodexec.top/*` of `[env.production]`; Universal SSL covers
   `*.webpodexec.top`. A deploy of your own does the same on its domain (`<key>.<domain>`: the Worker takes any host
   whose first label is 32 hex digits for a key).
+- **Routes**: after a change to `[env.production]`'s `routes`, apply them with
+  `CLOUDFLARE_ENV=production npx wrangler triggers deploy`, from an account that can edit the zone's Workers routes:
+  the Workers Builds deploy did not apply the `*.webpodexec.top/*` route (the key hosts answered 522 until it was
+  applied by hand). It also sets the Worker's preview URLs as `wrangler.toml` says (`preview_urls = true` in
+  `[env.production]`, without which they follow `workers_dev = false` and go off); check they are still on.
 
 `wrangler.toml`'s top level deploys anywhere (workers.dev); `[env.production]` is webpodexec.top's. A deploy of your
 own (the Deploy to Cloudflare button) serves every listed version on workers.dev, or a domain you add to the Worker;
