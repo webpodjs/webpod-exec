@@ -202,8 +202,9 @@ npm from the oldest one listed on), so a line can only go from the start of the 
 `build.sh` fails when a listed version's releases lack any of its assets: the engine, the npm packages, npm's tree or
 the images. So a build cannot deploy a version whose webpod-images release is not out yet, which would leave it
 without npm or images. The pull request's CI build waits up to 45 minutes for the releases (`WEBPOD_RELEASE_WAIT`, in
-seconds), so a pull request opened at the release goes green once they are out. Workers Builds' check does not wait:
-if it ran before the releases were out, push again to rerun it. CI also runs `check-versions.mjs` on the list.
+seconds), so a pull request opened at the release goes green once they are out. Workers Builds' check does not wait.
+It builds every push to a branch, not only to a pull request, and a commit keeps that check. So push a version's
+branch only once its releases are out, or push again to rerun the check. CI also runs `check-versions.mjs` on the list.
 
 **Deploy the execution origin before publishing the SDK** whose default it is: until its files are live, a pod that
 boots there fails with `ENGINE_UNAVAILABLE` (the frame does not answer), which is safe, but every app on that SDK
