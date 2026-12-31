@@ -74,7 +74,7 @@ put() { # put <version> <assets dir> <images: 0|1>
 }
 released() { # released <version>: waits for (WEBPOD_RELEASE_WAIT), or fails without, every asset and image of its releases
   v=$1
-  until=$(($(date +%s) + ${WEBPOD_RELEASE_WAIT:-0}))
+  deadline=$(($(date +%s) + ${WEBPOD_RELEASE_WAIT:-0}))
   while :; do
     # (each release's SHA256SUMS, asked again while it is not there)
     fetch "$v" > /dev/null
@@ -82,7 +82,7 @@ released() { # released <version>: waits for (WEBPOD_RELEASE_WAIT), or fails wit
     for a in $(assets "$v"); do grep -qs " $a\$" "$cache/v$v"/SHA256SUMS.* || lacks="$lacks $a"; done
     [ -n "$(images "$v")" ] || lacks="$lacks webpod-image-<name>-$v.tar.zst"
     [ -z "$lacks" ] && return 0
-    [ "$(date +%s)" -lt "$until" ] || break
+    [ "$(date +%s)" -lt "$deadline" ] || break
     echo "== v$v: waiting for its releases, which lack$lacks" >&2
     sleep 60
   done
