@@ -63,8 +63,8 @@ an ancestor too. `exec.webpod.top` has no such hosts (`*.exec.webpod.top` is out
 
 ## Versions served
 
-webpodexec.top serves the latest minor line and the one before it: at 0.8.0, 0.7.0–0.7.2 and 0.8.0. Each minor
-release drops the line before the previous one (0.7.0 dropped 0.5.x, 0.8.0 dropped 0.6.x, 0.9.0 drops 0.7.x). A
+webpodexec.top serves the latest minor line and the one before it: at 0.9.0, 0.8.0–0.8.2 and 0.9.0. Each minor
+release drops the line before the previous one (0.8.0 dropped 0.6.x, 0.9.0 dropped 0.7.x, 0.10.0 drops 0.8.x). A
 release candidate is listed only while it is validated, in place of the one before it, and goes once its release is
 out. Patch releases of the two lines are added as they come out.
 
@@ -169,7 +169,7 @@ rate limit or get a 502 from it.
   300 MB a version) and the listing kept in the release cache. It refuses a version whose images the site still serves
   from R2.
 
-webpodexec.top keeps the images of the versions it serves in R2 (`R2_VERSIONS = ">=0.7.0"`: its oldest line on).
+webpodexec.top keeps the images of the versions it serves in R2 (`R2_VERSIONS = ">=0.8.0"`: its oldest line on).
 
 ## Cloudflare Workers Builds
 
@@ -202,8 +202,9 @@ npm from the oldest one listed on), so a line can only go from the start of the 
 `build.sh` fails when a listed version's releases lack any of its assets: the engine, the npm packages, npm's tree or
 the images. So a build cannot deploy a version whose webpod-images release is not out yet, which would leave it
 without npm or images. The pull request's CI build waits up to 45 minutes for the releases (`WEBPOD_RELEASE_WAIT`, in
-seconds), so a pull request opened at the release goes green once they are out. Workers Builds' check does not wait:
-if it ran before the releases were out, push again to rerun it. CI also runs `check-versions.mjs` on the list.
+seconds), so a pull request opened at the release goes green once they are out. Workers Builds' check does not wait.
+It builds every push to a branch, not only to a pull request, and a commit keeps that check. So push a version's
+branch only once its releases are out, or push again to rerun the check. CI also runs `check-versions.mjs` on the list.
 
 **Deploy the execution origin before publishing the SDK** whose default it is: until its files are live, a pod that
 boots there fails with `ENGINE_UNAVAILABLE` (the frame does not answer), which is safe, but every app on that SDK

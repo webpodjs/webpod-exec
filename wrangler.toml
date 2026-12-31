@@ -27,7 +27,7 @@ bucket_name = "webpod-exec"
 # others' come from their GitHub releases through the Worker. deploy.sh and prune.sh read it too (r2-versions.mjs).
 # From the oldest version the site serves on (README "Versions served"), here and in [env.production.vars].
 [vars]
-R2_VERSIONS = ">=0.7.0"
+R2_VERSIONS = ">=0.8.0"
 # The versions whose frame checks its embedder: the only ones served on an embedder's host (<key>.<domain>; README
 # "An execution origin per embedder"). Empty: none (no document on such a host). Here and in [env.production.vars].
 NAMESPACE_VERSIONS = ">=0.9.0"
@@ -55,7 +55,7 @@ binding = "BUCKET"
 bucket_name = "webpod-exec"
 
 [env.production.vars]
-R2_VERSIONS = ">=0.7.0"
+R2_VERSIONS = ">=0.8.0"
 NAMESPACE_VERSIONS = ">=0.9.0"
 
 # Workers Builds' previews of pull requests (npx wrangler preview, the non-production branch deploy command): the
