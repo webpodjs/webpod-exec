@@ -63,8 +63,8 @@ an ancestor too. `exec.webpod.top` has no such hosts (`*.exec.webpod.top` is out
 
 ## Versions served
 
-webpodexec.top serves the latest minor line and the one before it: at 0.8.0, 0.7.0–0.7.2 and 0.8.0. Each minor
-release drops the line before the previous one (0.7.0 dropped 0.5.x, 0.8.0 dropped 0.6.x, 0.9.0 drops 0.7.x). A
+webpodexec.top serves the latest minor line and the one before it: at 0.9.0, 0.8.0–0.8.2 and 0.9.0. Each minor
+release drops the line before the previous one (0.8.0 dropped 0.6.x, 0.9.0 dropped 0.7.x, 0.10.0 drops 0.8.x). A
 release candidate is listed only while it is validated, in place of the one before it, and goes once its release is
 out. Patch releases of the two lines are added as they come out.
 
@@ -169,7 +169,7 @@ rate limit or get a 502 from it.
   300 MB a version) and the listing kept in the release cache. It refuses a version whose images the site still serves
   from R2.
 
-webpodexec.top keeps the images of the versions it serves in R2 (`R2_VERSIONS = ">=0.7.0"`: its oldest line on).
+webpodexec.top keeps the images of the versions it serves in R2 (`R2_VERSIONS = ">=0.8.0"`: its oldest line on).
 
 ## Cloudflare Workers Builds
 
