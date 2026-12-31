@@ -14,7 +14,10 @@
 # Usage: build.sh [<version> <release assets dir>]   (npm run build: the versions listed)
 #   <release assets dir>: webpod's scripts/release/build-assets.sh output and webpod-images' release.sh output together
 #   (the engine, the npm packages, the images and npm's tree, with their SHA256SUMS), or both releases downloaded there.
-# Releases: release.sh (downloaded from GitHub, cached in ${WEBPOD_RELEASE_CACHE:-~/.cache/webpod/releases}).
+# Releases: release.sh (downloaded from GitHub, cached in ${WEBPOD_RELEASE_CACHE:-~/.cache/webpod/releases}). A listed
+# version's two releases must have every asset above and its images; a version not released yet fails the build,
+# after waiting WEBPOD_RELEASE_WAIT seconds for its releases (default 0; CI waits, so that a pull request opened at
+# the release goes green once its releases are out).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/release.sh"
@@ -69,10 +72,28 @@ put() { # put <version> <assets dir> <images: 0|1>
     done
   done
 }
+released() { # released <version>: waits for (WEBPOD_RELEASE_WAIT), or fails without, every asset and image of its releases
+  v=$1
+  deadline=$(($(date +%s) + ${WEBPOD_RELEASE_WAIT:-0}))
+  while :; do
+    # (each release's SHA256SUMS, asked again while it is not there)
+    fetch "$v" > /dev/null
+    lacks=""
+    for a in $(assets "$v"); do grep -qs " $a\$" "$cache/v$v"/SHA256SUMS.* || lacks="$lacks $a"; done
+    [ -n "$(images "$v")" ] || lacks="$lacks webpod-image-<name>-$v.tar.zst"
+    [ -z "$lacks" ] && return 0
+    [ "$(date +%s)" -lt "$deadline" ] || break
+    echo "== v$v: waiting for its releases, which lack$lacks" >&2
+    sleep 60
+  done
+  echo "v$v: its releases (webpodjs/webpod's and webpodjs/webpod-images' v$v) lack$lacks: a version is listed once both are out (README \"Deploy a version\")" >&2
+  exit 1
+}
 versions=""
 for v in $(grep -v '^#' "$here/versions"); do
   is_version "$v" || { echo "versions: not a version: $v" >&2; exit 1; }
   [ "$v" = "$new" ] && continue
+  released "$v"
   # shellcheck disable=SC2046
   put "$v" "$(fetch "$v" $(assets "$v"))" 0
   versions="$versions $v"
