@@ -13,6 +13,11 @@ compatibility_date = "2026-08-01"
 directory = "dist/public"
 # exec-frame.html is asked for by that name: serve it there, not redirected to an extensionless URL.
 html_handling = "none"
+# Documents (pages, SVG) go to the Worker first: on an embedder's host (<key>.webpodexec.top) it serves them only to
+# that embedder (README "An execution origin per embedder"), elsewhere it hands them to the assets (env.ASSETS, with
+# their _headers). Every other file is answered before the Worker runs, on every host.
+binding = "ASSETS"
+run_worker_first = ["/webpod/*.html", "/webpod/*.svg"]
 
 [[r2_buckets]]
 binding = "BUCKET"
@@ -23,6 +28,9 @@ bucket_name = "webpod-exec"
 # From the oldest version the site serves on (README "Versions served"), here and in [env.production.vars].
 [vars]
 R2_VERSIONS = ">=0.7.0"
+# The versions whose frame checks its embedder: the only ones served on an embedder's host (<key>.<domain>; README
+# "An execution origin per embedder"). Here and in [env.production.vars].
+NAMESPACE_VERSIONS = ">=0.9.0"
 
 [env.production]
 # The Worker that serves webpodexec.top (Workers Builds deploys it): a manual deploy goes to the same one. The top
@@ -39,6 +47,7 @@ bucket_name = "webpod-exec"
 
 [env.production.vars]
 R2_VERSIONS = ">=0.7.0"
+NAMESPACE_VERSIONS = ">=0.9.0"
 
 # Workers Builds' previews of pull requests (npx wrangler preview, the non-production branch deploy command): the
 # same bucket, which a preview only reads (deploy.sh, which uploads, runs for production only).

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import worker, { R2_PATH, cacheControl, compareVersions, versionRange } from "../src/worker.js";
+import worker, { R2_PATH, cacheControl, compareVersions, namespaceKeyOf, originKey, versionRange } from "../src/worker.js";
+import { createHash } from "node:crypto";
 import { frameCsp, headersFile } from "../headers.mjs";
 import { gzipCopy } from "../gzip.mjs";
 import { gunzipSync } from "node:zlib";
@@ -230,3 +231,65 @@ test("r2-versions.mjs: wrangler.toml's R2_VERSIONS for the environment", async (
   assert.equal(r2Versions("[vars]\nX = 1\n"), "");
 });
 
+
+// An execution origin per embedder (README "An execution origin per embedder"): on <key>.webpodexec.top, documents
+// only for the embedder of that key, and only frames that check it.
+const keyOf = (origin) => createHash("sha256").update(origin).digest("hex").slice(0, 32);
+
+test("namespaceKeyOf and originKey: the SDK's executionKey", async () => {
+  const k = keyOf("https://abc-code.webpodapps.top");
+  assert.equal(await originKey("https://abc-code.webpodapps.top/some/path?q"), k);
+  assert.equal(await originKey("https://abc-code.webpodapps.top:443/"), k);
+  for (const r of ["", "not a url", "data:text/html,x"]) assert.equal(await originKey(r), null, r);
+  assert.equal(namespaceKeyOf(`${k}.webpodexec.top`), k);
+  assert.equal(namespaceKeyOf(`${k.toUpperCase()}.webpodexec.top`), k);
+  for (const h of ["webpodexec.top", "exec.webpod.top", "webpod-exec.example.workers.dev", k, `x${k}.webpodexec.top`, `a.${k}.webpodexec.top`]) assert.equal(namespaceKeyOf(h), null, h);
+});
+
+test("documents on an embedder's host: its frame for that embedder only; elsewhere as static assets", async () => {
+  const embedder = "https://abc-code.webpodapps.top";
+  const key = keyOf(embedder);
+  const asked = [];
+  const ASSETS = {
+    async fetch(req) {
+      asked.push(new URL(req.url).pathname);
+      const p = new URL(req.url).pathname;
+      if (!/\/(exec-frame|preview-relay)\.html$/.test(p)) return new Response("nope", { status: 404 });
+      return new Response("<!doctype html>", { headers: { "Content-Type": "text/html", "Cache-Control": "public, max-age=31536000, immutable", "Content-Security-Policy": "frame-ancestors *" } });
+    },
+  };
+  const e = { ...env, ASSETS, NAMESPACE_VERSIONS: ">=0.9.0" };
+  const at = (host, path, referer) => worker.fetch(new Request(`https://${host}${path}`, { headers: referer ? { Referer: referer } : {} }), e);
+  const ns = `${key}.webpodexec.top`;
+  const frame = "/webpod/v0.9.0/sdk/exec-frame.html";
+
+  const ok = await at(ns, frame, embedder + "/");
+  assert.equal(ok.status, 200);
+  assert.equal(await ok.text(), "<!doctype html>");
+  // The asset's own headers (_headers), but checked again at each load.
+  assert.equal(ok.headers.get("Content-Security-Policy"), "frame-ancestors *");
+  assert.equal(ok.headers.get("Cache-Control"), "no-cache");
+  assert.match(ok.headers.get("Vary"), /Referer/);
+  assert.equal((await at(ns, frame, embedder + "/deep/page?x=1")).status, 200);
+
+  // Another embedder, none (no-referrer), a page that is not a frame, a frame that does not check its embedder.
+  const other = await at(ns, frame, "https://evil-code.webpodapps.top/");
+  assert.equal(other.status, 403);
+  assert.equal(other.headers.get("Cross-Origin-Resource-Policy"), "cross-origin");
+  assert.equal((await at(ns, frame)).status, 403);
+  assert.equal((await at(ns, "/webpod/v0.9.0/sdk/preview-relay.html", embedder + "/")).status, 404);
+  assert.equal((await at(ns, "/webpod/v0.8.2/sdk/exec-frame.html", embedder + "/")).status, 404);
+  assert.equal((await at(ns, "/webpod/v0.9.0/engine/x.svg", embedder + "/")).status, 404);
+  // Without NAMESPACE_VERSIONS no frame is served on an embedder's host.
+  assert.equal((await worker.fetch(new Request(`https://${ns}${frame}`, { headers: { Referer: embedder } }), { ...env, ASSETS })).status, 404);
+
+  // The hosts of every embedder: static assets as they are, whoever asks.
+  for (const host of ["webpodexec.top", "exec.webpod.top"]) {
+    const r = await at(host, "/webpod/v0.8.2/sdk/exec-frame.html");
+    assert.equal(r.status, 200, host);
+    assert.equal(r.headers.get("Cache-Control"), "public, max-age=31536000, immutable");
+    assert.equal((await at(host, "/webpod/v0.8.2/sdk/preview-relay.html", "https://anyone.example/")).status, 200);
+  }
+  // A document that is no asset: the 404 page.
+  assert.equal((await at("webpodexec.top", "/webpod/v0.8.2/sdk/missing.html")).status, 404);
+});

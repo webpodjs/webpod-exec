@@ -2,7 +2,9 @@
 // _headers), answered before this Worker runs; the Worker only serves what static assets cannot hold, the pod
 // images with their boot snapshots (root.erofs is 175 MB), with Range requests, and 404 otherwise: from R2 for the
 // versions R2_VERSIONS names (README "Images in R2"), else (and for an object R2 has not got while a version's
-// upload is under way) from their GitHub releases' file assets, through here. Every response is embeddable by cross-origin isolated apps of any site.
+// upload is under way) from their GitHub releases' file assets, through here. Documents (pages, SVG) come here first: on an embedder's host
+// (<key>.webpodexec.top, README "An execution origin per embedder") only that embedder's frame, else the static assets.
+// Every response is embeddable by cross-origin isolated apps of any site.
 const ISOLATION = {
   "Cross-Origin-Embedder-Policy": "require-corp",
   "Cross-Origin-Resource-Policy": "cross-origin",
@@ -175,16 +177,82 @@ async function fromGitHub(req, path, version, name, rel) {
   return null;
 }
 
+/** Files a browser renders as a document that runs script: the only ones the Worker sees first (run_worker_first). */
+const DOCUMENT = /\.(html?|svg)$/i;
+/** The frame page of a version. */
+const FRAME_PATH = /^\/webpod\/v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\/sdk\/exec-frame\.html$/;
+
+/**
+ * The embedder a host name is namespaced for (`<key>.<domain>`, README "An execution origin per embedder"): its first
+ * label, 32 hex digits, or null for a host of every embedder (webpodexec.top, exec.webpod.top, workers.dev).
+ */
+export function namespaceKeyOf(hostname) {
+  const name = hostname.toLowerCase();
+  const first = name.split(".")[0];
+  return name.includes(".") && /^[0-9a-f]{32}$/.test(first) ? first : null;
+}
+
+/** The SDK's executionKey: the first 16 bytes of SHA-256 over a serialized origin, in hex; null for none. */
+export async function originKey(url) {
+  let origin;
+  try {
+    origin = new URL(url).origin;
+  } catch {
+    return null;
+  }
+  if (origin === "null") return null;
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(origin)));
+  return Array.from(digest.subarray(0, 16), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * A document on the host of embedder `key`, or why not: only the frame page of a version whose frame checks its
+ * embedder (NAMESPACE_VERSIONS; an older one admits any app, "*"), asked for by a page of that embedder (its Referer,
+ * which the SDK's iframe sends as its page's origin). The frame's own check is the authority; this keeps the other
+ * pages of the SDK's dist (the preview relay registers a service worker as it loads) and older frames out of another
+ * embedder's storage partition.
+ */
+async function namespaceRefusal(req, env, key, path) {
+  const frame = FRAME_PATH.exec(path);
+  if (!frame || !env.NAMESPACE_VERSIONS || !versionRange(env.NAMESPACE_VERSIONS)(frame[1])) {
+    return new Response("not found\n", { status: 404, headers: { "Content-Type": "text/plain", "Cache-Control": "no-cache", ...ISOLATION } });
+  }
+  if ((await originKey(req.headers.get("Referer") ?? "")) !== key) {
+    return new Response(`forbidden: this execution origin is the one of the embedder whose key is ${key}\n`, { status: 403, headers: { "Content-Type": "text/plain", "Cache-Control": "no-store", ...ISOLATION } });
+  }
+  return null;
+}
+
+/** A static asset, with its _headers; on an embedder's host revalidated each time (its check is per request). */
+async function asset(req, env, key) {
+  const r = await env.ASSETS.fetch(req);
+  if (r.status === 404 || key === null) return r.status === 404 ? null : r;
+  const h = new Headers(r.headers);
+  h.set("Cache-Control", "no-cache");
+  h.append("Vary", "Referer");
+  return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+}
+
 export default {
   async fetch(req, env) {
     if (req.method !== "GET" && req.method !== "HEAD") {
       return new Response("method not allowed\n", { status: 405, headers: { Allow: "GET, HEAD", ...ISOLATION } });
     }
-    let path;
+    let path, hostname;
     try {
-      path = decodeURIComponent(new URL(req.url).pathname);
+      const u = new URL(req.url);
+      path = decodeURIComponent(u.pathname);
+      hostname = u.hostname;
     } catch {
       return new Response("bad request\n", { status: 400, headers: { "Content-Type": "text/plain", ...ISOLATION } });
+    }
+    // Documents come here first (run_worker_first): on an embedder's host, for that embedder only.
+    if (DOCUMENT.test(path) && env.ASSETS) {
+      const key = namespaceKeyOf(hostname);
+      const refused = key === null ? null : await namespaceRefusal(req, env, key, path);
+      if (refused) return refused;
+      const a = await asset(req, env, key);
+      if (a) return a;
     }
     const image = IMAGE_PATH.exec(path);
     if (image) {
